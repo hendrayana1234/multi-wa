@@ -23,6 +23,40 @@ async function ambilChat(opsi) {
   if (!C || !C.Chat) return { ok: false, galat: galat.concat('Modul WAWebCollections tidak ditemukan (WhatsApp Web berubah?)') };
   const Muat = req('WAWebChatLoadMessages');
   const Kontak = req('WAWebApiContact');
+  const Cmd = (req('WAWebCmd') || {}).Cmd;
+  const tunggu = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  let sudahDiag = false;
+
+  // 1.6.3: chat yang belum pernah dibuka belum punya msgLoadState → loadEarlierMsgs gagal
+  // ("reading 'pendingInitialLoading'"). Coba beberapa bentuk panggilan; bila tetap gagal, BUKA chat-nya
+  // (Cmd.openChatBottom) lalu coba lagi. Galat pertama disertai diagnosa bentuk modul.
+  async function muatLebih(chat, jid) {
+    const cara = [
+      () => Muat.loadEarlierMsgs(chat, chat.msgs),
+      () => Muat.loadEarlierMsgs(chat),
+    ];
+    let akhir = null;
+    for (let putar = 0; putar < 2; putar++) {
+      for (const f of cara) {
+        try { return { ok: true, baru: await f() }; } catch (e) { akhir = e; }
+      }
+      if (putar === 0 && Cmd && Cmd.openChatBottom) {
+        try { await Cmd.openChatBottom({ chat }); } catch (e) {
+          try { await Cmd.openChatBottom(chat); } catch (e2) { /* lanjut */ }
+        }
+        await tunggu(1500);
+      }
+    }
+    if (!sudahDiag) {
+      sudahDiag = true;
+      let src = '';
+      try { src = String(Muat.loadEarlierMsgs).slice(0, 500); } catch (e) { /* abaikan */ }
+      galat.unshift(`DIAGNOSA: Muat=[${Object.keys(Muat || {}).join(',')}] Cmd.openChatBottom=${!!(Cmd && Cmd.openChatBottom)} ` +
+        `msgLoadState=${!!(chat.msgs && chat.msgs.msgLoadState)} src=${src}`);
+    }
+    galat.push(`loadEarlierMsgs ${jid}: ${akhir && akhir.message}`);
+    return { ok: false };
+  }
 
   const batas = opsi.sejak; // detik unix
   const ser = (id) => (id && (id._serialized || String(id))) || null;
@@ -53,10 +87,8 @@ async function ambilChat(opsi) {
       if (pesan.length && tertua < batas) break;
       if (chat.msgs.msgLoadState && chat.msgs.msgLoadState.noEarlierMsgs) break;
       if (!Muat || !Muat.loadEarlierMsgs) break;
-      try {
-        const baru = await Muat.loadEarlierMsgs(chat, chat.msgs);
-        if (!baru || !baru.length) break;
-      } catch (e) { galat.push(`loadEarlierMsgs ${jid}: ${e.message}`); break; }
+      const r = await muatLebih(chat, jid);
+      if (!r.ok || !r.baru || !r.baru.length) break;
     }
 
     let daftar = [];
@@ -80,6 +112,13 @@ async function ambilChat(opsi) {
 
   let saya = null;
   try { saya = ser(req('WAWebUserPrefsMeUser').getMeUser()); } catch (e) { /* abaikan */ }
+  if (!saya) {
+    // cadangan: WA Web menyimpan nomor sendiri di localStorage ("628…:12@c.us")
+    try {
+      const w = JSON.parse(localStorage.getItem('last-wid-md') || localStorage.getItem('last-wid') || 'null');
+      if (w) saya = String(w).replace(/:\d+@/, '@');
+    } catch (e) { /* abaikan */ }
+  }
   return { ok: true, saya, chat: hasil, galat };
 }
 
