@@ -225,9 +225,11 @@ async function kirimKeServer(ctx, server) {
 
 /** Tray: ambil pengaturan server dari clipboard. Bentuk: multiwa-server|<url>|<kunci> */
 function bacaPengaturanServer(teks) {
-  const b = String(teks || '').trim().split('|');
-  if (b.length !== 3 || b[0] !== 'multiwa-server' || !/^https:\/\//.test(b[1]) || b[2].length < 16) return null;
-  return { url: b[1], kunci: b[2] };
+  // Spasi/ganti baris diabaikan: baris panjang yang disalin dari terminal/chat sering terpotong
+  // jadi beberapa baris (1.6.1). Kode boleh berada di tengah teks lain.
+  const bersih = String(teks || '').replace(/\s+/g, '');
+  const m = bersih.match(/multiwa-server\|(https:\/\/[^|]+)\|([0-9a-f]{16,})/i);
+  return m ? { url: m[1], kunci: m[2].toLowerCase() } : null;
 }
 
 module.exports = { eksporChat, kirimKeServer, bacaPengaturanServer };

@@ -670,6 +670,7 @@ async function aturServerEkspor() {
       type: 'warning', title: 'Atur server ekspor',
       message: 'Clipboard tidak berisi kode pengaturan server.',
       detail: 'Salin dulu kode yang diawali "multiwa-server|", lalu pilih menu ini lagi.' +
+        `\n\nIsi clipboard sekarang (awal): "${String(clipboard.readText() || '(kosong)').slice(0, 40)}"` +
         (state.eksporServer ? `\n\nSekarang: ${state.eksporServer.url}` : ''),
     });
     return;
