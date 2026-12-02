@@ -664,20 +664,22 @@ function showWindow() {
 
 // Alamat + kunci server untuk "Kirim chat ke server" — ditempel dari clipboard (multiwa-server|url|kunci).
 async function aturServerEkspor() {
-  const baru = bacaPengaturanServer(clipboard.readText());
+  // Electron 45: clipboard.readText() di proses utama mengembalikan Promise → wajib await (1.6.2).
+  const teks = String((await clipboard.readText()) || '');
+  const baru = bacaPengaturanServer(teks);
   if (!baru) {
     await dialog.showMessageBox(win, {
       type: 'warning', title: 'Atur server ekspor',
       message: 'Clipboard tidak berisi kode pengaturan server.',
       detail: 'Salin dulu kode yang diawali "multiwa-server|", lalu pilih menu ini lagi.' +
-        `\n\nIsi clipboard sekarang (awal): "${String(clipboard.readText() || '(kosong)').slice(0, 40)}"` +
+        `\n\nIsi clipboard sekarang (awal): "${(teks || '(kosong)').slice(0, 40)}"` +
         (state.eksporServer ? `\n\nSekarang: ${state.eksporServer.url}` : ''),
     });
     return;
   }
   state.eksporServer = baru;
   saveState();
-  clipboard.clear();
+  await clipboard.clear();
   await dialog.showMessageBox(win, { type: 'info', title: 'Atur server ekspor', message: 'Server ekspor tersimpan.', detail: baru.url });
 }
 
