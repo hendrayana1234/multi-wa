@@ -16,6 +16,7 @@ Di baliknya, tiap akun adalah WhatsApp Web resmi (`web.whatsapp.com`) yang ditau
 - Tautan dari chat dibuka di browser biasa
 - Panel akun bisa disembunyikan (`Ctrl+Shift+H`); sentuh tepi kiri jendela untuk mengintipnya
 - Teks buram (mode privasi, `Ctrl+Shift+B`): daftar chat dan isi pesan diburamkan tipis agar tidak terbaca sekilas; bagian yang disorot mouse terlihat jelas
+- **📤 Ekspor chat** (klik kanan akun): chat pribadi sejak 30 hari–1 tahun disimpan ke berkas JSON (tanpa media), mis. untuk dikirim ke server; aplikasi sendiri tidak mengunggah apa pun
 - Ekspor / impor pengaturan (menu tray) untuk menyalin daftar akun ke PC lain; login tetap perlu pindai QR di PC baru
 
 ## Pintasan

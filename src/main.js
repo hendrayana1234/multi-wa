@@ -8,6 +8,7 @@ const {
 const path = require('path');
 const fs = require('fs');
 const updater = require('./updater');
+const { eksporChat, kirimKeServer, bacaPengaturanServer } = require('./ekspor-chat');
 
 const APP_ID = 'id.multiwa.app';
 const SIDEBAR_WIDTH = 76;
@@ -622,6 +623,17 @@ ipcMain.handle('account:menu', (_e, id) => {
       { label: 'Muat ulang bersih (jika macet)', click: () => cleanReload(id) },
       { label: 'Muat ulang semua akun', click: reloadAll },
       { type: 'separator' },
+      {
+        label: '📤 Ekspor chat ke berkas…',
+        enabled: !!views.get(id),
+        click: () => eksporChat({ win, acc, wc: views.get(id).view.webContents }),
+      },
+      {
+        label: '☁️ Kirim chat ke server…',
+        enabled: !!views.get(id),
+        click: () => kirimKeServer({ win, acc, wc: views.get(id).view.webContents }, state.eksporServer),
+      },
+      { type: 'separator' },
       { label: 'Pindah ke atas', enabled: index > 0, click: () => moveAccount(id, -1) },
       { label: 'Pindah ke bawah', enabled: index < state.accounts.length - 1, click: () => moveAccount(id, 1) },
       { type: 'separator' },
@@ -648,6 +660,24 @@ function showWindow() {
   if (win.isMinimized()) win.restore();
   win.show();
   win.focus();
+}
+
+// Alamat + kunci server untuk "Kirim chat ke server" — ditempel dari clipboard (multiwa-server|url|kunci).
+async function aturServerEkspor() {
+  const baru = bacaPengaturanServer(clipboard.readText());
+  if (!baru) {
+    await dialog.showMessageBox(win, {
+      type: 'warning', title: 'Atur server ekspor',
+      message: 'Clipboard tidak berisi kode pengaturan server.',
+      detail: 'Salin dulu kode yang diawali "multiwa-server|", lalu pilih menu ini lagi.' +
+        (state.eksporServer ? `\n\nSekarang: ${state.eksporServer.url}` : ''),
+    });
+    return;
+  }
+  state.eksporServer = baru;
+  saveState();
+  clipboard.clear();
+  await dialog.showMessageBox(win, { type: 'info', title: 'Atur server ekspor', message: 'Server ekspor tersimpan.', detail: baru.url });
 }
 
 function createTray() {
@@ -684,6 +714,7 @@ function buildTrayMenu() {
       { type: 'separator' },
       { label: 'Muat ulang semua akun\tCtrl+Shift+R', click: reloadAll },
       { type: 'separator' },
+      { label: 'Atur server ekspor (tempel dari clipboard)', click: aturServerEkspor },
       { label: 'Ekspor pengaturan…', click: exportSettings },
       { label: 'Impor pengaturan…', click: importSettings },
       { type: 'separator' },
