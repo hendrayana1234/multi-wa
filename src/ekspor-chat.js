@@ -30,31 +30,52 @@ async function ambilChat(opsi) {
   // 1.6.3: chat yang belum pernah dibuka belum punya msgLoadState → loadEarlierMsgs gagal
   // ("reading 'pendingInitialLoading'"). Coba beberapa bentuk panggilan; bila tetap gagal, BUKA chat-nya
   // (Cmd.openChatBottom) lalu coba lagi. Galat pertama disertai diagnosa bentuk modul.
+  // 1.6.4: bentuk argumen loadEarlierMsgs berubah-ubah antar versi WA Web; 1.6.3 masih "reading
+  // 'pendingInitialLoading'" walau chat.msgs.msgLoadState ADA → coba semua bentuk; berhasil = jumlah pesan
+  // bertambah (bukan nilai balik). Bentuk yang berhasil diingat untuk chat berikutnya.
+  let caraJalan = -1;
+  const caraNama = ['(msgs)', '(chat,msgs)', '(chat)', '({chat,msgs})', '({chat})', 'chat.loadEarlierMsgs', 'msgs.loadEarlierMsgs'];
+  const caraSemua = (chat) => [
+    () => Muat.loadEarlierMsgs(chat.msgs),
+    () => Muat.loadEarlierMsgs(chat, chat.msgs),
+    () => Muat.loadEarlierMsgs(chat),
+    () => Muat.loadEarlierMsgs({ chat, msgs: chat.msgs }),
+    () => Muat.loadEarlierMsgs({ chat }),
+    () => chat.loadEarlierMsgs(),
+    () => chat.msgs.loadEarlierMsgs(),
+  ];
+  const jumlah = (chat) => { try { return chat.msgs.length || chat.msgs.getModelsArray().length; } catch (e) { return 0; } };
   async function muatLebih(chat, jid) {
-    const cara = [
-      () => Muat.loadEarlierMsgs(chat, chat.msgs),
-      () => Muat.loadEarlierMsgs(chat),
-    ];
-    let akhir = null;
+    const cara = caraSemua(chat);
+    const urut = caraJalan >= 0 ? [caraJalan].concat(cara.map((_, i) => i).filter((i) => i !== caraJalan)) : cara.map((_, i) => i);
+    const catat = [];
     for (let putar = 0; putar < 2; putar++) {
-      for (const f of cara) {
-        try { return { ok: true, baru: await f() }; } catch (e) { akhir = e; }
+      for (const i of urut) {
+        const sebelum = jumlah(chat);
+        try {
+          const r = await cara[i]();
+          await tunggu(200);
+          const tambah = jumlah(chat) - sebelum;
+          if (tambah > 0 || (Array.isArray(r) && r.length)) { caraJalan = i; return { ok: true, tambah: Math.max(tambah, 1) }; }
+          if (chat.msgs.msgLoadState && chat.msgs.msgLoadState.noEarlierMsgs) return { ok: true, tambah: 0 }; // habis
+          catat.push(`${caraNama[i]}=tak bertambah`);
+        } catch (e) { catat.push(`${caraNama[i]}: ${e.message}`); }
       }
       if (putar === 0 && Cmd && Cmd.openChatBottom) {
         try { await Cmd.openChatBottom({ chat }); } catch (e) {
           try { await Cmd.openChatBottom(chat); } catch (e2) { /* lanjut */ }
         }
         await tunggu(1500);
+        catat.length = 0;
       }
     }
     if (!sudahDiag) {
       sudahDiag = true;
-      let src = '';
-      try { src = String(Muat.loadEarlierMsgs).slice(0, 500); } catch (e) { /* abaikan */ }
-      galat.unshift(`DIAGNOSA: Muat=[${Object.keys(Muat || {}).join(',')}] Cmd.openChatBottom=${!!(Cmd && Cmd.openChatBottom)} ` +
-        `msgLoadState=${!!(chat.msgs && chat.msgs.msgLoadState)} src=${src}`);
+      let ls = '';
+      try { ls = JSON.stringify(chat.msgs.msgLoadState).slice(0, 200); } catch (e) { /* abaikan */ }
+      galat.unshift(`DIAGNOSA 1.6.4: Muat=[${Object.keys(Muat || {}).join(',')}] msgLoadState=${ls} cara: ${catat.join(' | ').slice(0, 900)}`);
     }
-    galat.push(`loadEarlierMsgs ${jid}: ${akhir && akhir.message}`);
+    galat.push(`muat lama ${jid}: ${catat.slice(-1)[0] || '?'}`);
     return { ok: false };
   }
 
@@ -88,7 +109,7 @@ async function ambilChat(opsi) {
       if (chat.msgs.msgLoadState && chat.msgs.msgLoadState.noEarlierMsgs) break;
       if (!Muat || !Muat.loadEarlierMsgs) break;
       const r = await muatLebih(chat, jid);
-      if (!r.ok || !r.baru || !r.baru.length) break;
+      if (!r.ok || !r.tambah) break;
     }
 
     let daftar = [];
